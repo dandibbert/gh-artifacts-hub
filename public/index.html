@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="集中展示 GitHub 账号下各仓库的 Actions 构建产物与 Release 资产，支持按时间轴浏览、灵活过滤规则与一键直链下载。" />
+  <title>Artifacts Hub — GitHub 产物聚合中心</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- 登录视图 -->
+  <main id="login-view" class="login-shell hidden" aria-label="登录">
+    <section class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+            <line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+        </span>
+        <div>
+          <h1 class="login-title">Artifacts Hub</h1>
+          <p class="login-subtitle">GitHub Release &amp; Actions 产物聚合下载</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="off">
+        <label for="login-password" class="field-label">访问密码</label>
+        <input
+          id="login-password"
+          type="password"
+          class="text-input"
+          placeholder="输入部署时配置的 APP_PASSWORD"
+          autocomplete="current-password"
+          required
+        />
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-full">
+          解锁进入
+        </button>
+      </form>
+      <p id="login-hint" class="login-hint">登录状态将在当前浏览器保留 30 天（HttpOnly Cookie）。</p>
+    </section>
+  </main>
+
+  <!-- 主应用视图 -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+              <line x1="12" y1="22.08" x2="12" y2="12"/>
+            </svg>
+          </span>
+          <div class="brand-meta">
+            <h1 class="app-title">Artifacts Hub</h1>
+            <p id="sync-status-text" class="sync-status">等待同步...</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-sync" type="button" class="btn btn-primary" title="立即同步最近活跃的仓库">
+            <svg class="icon-sync" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+            <span id="btn-sync-label">立即同步</span>
+          </button>
+
+          <button id="btn-settings" type="button" class="btn btn-secondary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+              <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+              <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+            </svg>
+            <span>规则与设置</span>
+          </button>
+
+          <button id="btn-theme" type="button" class="btn btn-icon" title="切换明暗主题" aria-label="切换明暗主题">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/>
+              <path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+            </svg>
+          </button>
+
+          <button id="btn-logout" type="button" class="btn btn-ghost" title="退出登录">退出</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- 筛选工具栏 -->
+      <section class="toolbar" aria-label="产物筛选">
+        <div class="search-box">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            class="search-input"
+            placeholder="搜索文件名、仓库、tag、分支或平台（按 / 聚焦）"
+            aria-label="搜索产物"
+          />
+        </div>
+
+        <div class="toolbar-controls">
+          <div class="segmented" role="tablist" aria-label="产物来源">
+            <button type="button" class="seg-btn active" data-kind="all" role="tab" aria-selected="true">全部</button>
+            <button type="button" class="seg-btn" data-kind="release" role="tab" aria-selected="false">Release</button>
+            <button type="button" class="seg-btn" data-kind="actions" role="tab" aria-selected="false">Actions</button>
+          </div>
+
+          <select id="repo-select" class="select-input" aria-label="按仓库筛选">
+            <option value="">全部仓库</option>
+          </select>
+
+          <label class="inline-toggle" for="toggle-show-ignored">
+            <input id="toggle-show-ignored" type="checkbox" />
+            <span>显示已忽略 <strong id="ignored-count-badge">0</strong></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 活跃过滤提示条 -->
+      <div id="active-rules-bar" class="rules-bar hidden"></div>
+
+      <!-- 错误 / 提示横幅 -->
+      <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- 时间轴产物列表 -->
+      <section id="timeline-container" class="timeline-container" aria-label="产物时间轴"></section>
+    </main>
+  </div>
+
+  <!-- 设置与过滤规则模态框 -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="settings-modal-title" class="modal-title">规则与同步设置</h2>
+          <p class="modal-subtitle">过滤规则保存后即时生效，无需重新拉取 GitHub</p>
+        </div>
+        <button id="btn-close-settings" type="button" class="btn btn-icon" aria-label="关闭设置">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="modal-tab active" data-tab="filter" role="tab" aria-selected="true">产物过滤规则</button>
+        <button type="button" class="modal-tab" data-tab="sync" role="tab" aria-selected="false">同步策略与缓存</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: 过滤规则 -->
+        <div id="tab-filter" class="tab-pane">
+          <div id="filter-live-preview" class="preview-strip"></div>
+
+          <div class="setting-group">
+            <label class="switch-row" for="cfg-only-exec">
+              <div>
+                <div class="switch-title">仅保留各平台可执行文件 / 安装包 / 压缩包</div>
+                <div class="switch-desc">只展示下方允许扩展名内的 Release 文件（如 .exe/.dmg/.appimage/.deb/.zip/.tar.gz 等）与 Actions zip 产物</div>
+              </div>
+              <input id="cfg-only-exec" type="checkbox" class="switch-input" />
+            </label>
+
+            <div id="allowed-ext-wrap" class="sub-field">
+              <label for="cfg-allowed-ext" class="field-label">允许的扩展名（逗号或换行分隔）</label>
+              <textarea id="cfg-allowed-ext" class="textarea-input mono" rows="2"></textarea>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="field-label">快捷忽略预设（点击加入或移除常用架构 / 平台规则）</div>
+            <div id="preset-chips" class="chip-grid"></div>
+          </div>
+
+          <div class="setting-group">
+            <label for="cfg-ignore-patterns" class="field-label">忽略关键词或正则（每行或逗号分隔，支持 <code>/regex/i</code>）</label>
+            <textarea
+              id="cfg-ignore-patterns"
+              class="textarea-input mono"
+              rows="3"
+              placeholder="例如：amd64, x86_64, x64, debug, /linux.*musl/i"
+            ></textarea>
+          </div>
+
+          <div class="setting-group">
+            <label for="cfg-ignore-ext" class="field-label">忽略的扩展名（校验文件、签名、调试符号等）</label>
+            <textarea
+              id="cfg-ignore-ext"
+              class="textarea-input mono"
+              rows="2"
+              placeholder=".sha256, .sha512, .sig, .asc, .blockmap, .txt"
+            ></textarea>
+          </div>
+
+          <div class="setting-group two-col">
+            <div>
+              <label for="cfg-include-patterns" class="field-label">必须包含关键词/正则（留空则不限）</label>
+              <textarea
+                id="cfg-include-patterns"
+                class="textarea-input mono"
+                rows="2"
+                placeholder="例如：arm64, darwin"
+              ></textarea>
+            </div>
+            <div>
+              <label for="cfg-ignore-repos" class="field-label">忽略特定仓库（仓库名或 owner/repo）</label>
+              <textarea
+                id="cfg-ignore-repos"
+                class="textarea-input mono"
+                rows="2"
+                placeholder="例如：my-old-repo"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="setting-group compact-switches">
+            <label class="switch-row" for="cfg-ignore-expired">
+              <div>
+                <div class="switch-title">默认忽略已过期的 Actions 产物</div>
+                <div class="switch-desc">GitHub 已回收下载文件的过期构建产物将被隐藏</div>
+              </div>
+              <input id="cfg-ignore-expired" type="checkbox" class="switch-input" />
+            </label>
+            <label class="switch-row" for="cfg-ignore-drafts">
+              <div>
+                <div class="switch-title">忽略草稿（Draft）Release</div>
+                <div class="switch-desc">隐藏尚未正式发布的草稿附件</div>
+              </div>
+              <input id="cfg-ignore-drafts" type="checkbox" class="switch-input" />
+            </label>
+            <label class="switch-row" for="cfg-ignore-prereleases">
+              <div>
+                <div class="switch-title">忽略预发布（Prerelease）</div>
+                <div class="switch-desc">隐藏 beta / rc / alpha 等预发布版本附件</div>
+              </div>
+              <input id="cfg-ignore-prereleases" type="checkbox" class="switch-input" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Tab 2: 同步与缓存 -->
+        <div id="tab-sync" class="tab-pane hidden">
+          <div class="setting-group compact-switches">
+            <label class="switch-row" for="cfg-include-forks">
+              <div>
+                <div class="switch-title">包含 Fork 仓库</div>
+                <div class="switch-desc">默认开启（不忽略 Fork 仓库），关闭后将跳过所有 Fork</div>
+              </div>
+              <input id="cfg-include-forks" type="checkbox" class="switch-input" />
+            </label>
+
+            <label class="switch-row" for="cfg-ignore-archived">
+              <div>
+                <div class="switch-title">默认忽略已归档（Archived）仓库</div>
+                <div class="switch-desc">跳过已在 GitHub 上归档的只读仓库</div>
+              </div>
+              <input id="cfg-ignore-archived" type="checkbox" class="switch-input" />
+            </label>
+
+            <label class="switch-row" for="cfg-cron-recent">
+              <div>
+                <div class="switch-title">早间定时任务仅拉取近期活跃仓库</div>
+                <div class="switch-desc">每天早上 Cron 自动运行时，仅扫描下方时间窗口内有推送或更新的仓库</div>
+              </div>
+              <input id="cfg-cron-recent" type="checkbox" class="switch-input" />
+            </label>
+          </div>
+
+          <div class="setting-group number-grid">
+            <div>
+              <label for="cfg-max-repos" class="field-label">单次同步最大仓库数</label>
+              <input id="cfg-max-repos" type="number" class="text-input mono" min="1" max="30" />
+              <span class="field-help">默认 20（上限 30 以适配 CF 免费版）</span>
+            </div>
+            <div>
+              <label for="cfg-cron-hours" class="field-label">定时任务活跃窗口（小时）</label>
+              <input id="cfg-cron-hours" type="number" class="text-input mono" min="1" max="720" />
+              <span class="field-help">默认 24 小时（即当天活跃）</span>
+            </div>
+            <div>
+              <label for="cfg-releases-per-repo" class="field-label">每仓拉取最新 Release 数</label>
+              <input id="cfg-releases-per-repo" type="number" class="text-input mono" min="1" max="20" />
+            </div>
+            <div>
+              <label for="cfg-artifacts-per-repo" class="field-label">每仓拉取 Actions 产物数</label>
+              <input id="cfg-artifacts-per-repo" type="number" class="text-input mono" min="1" max="100" />
+            </div>
+          </div>
+
+          <div class="setting-group cache-tools">
+            <div>
+              <div class="switch-title">分批补扫历史仓库</div>
+              <div id="batch-sync-info" class="switch-desc">如果希望补全更早活跃仓库的 Release，可按每批 20 个顺序补扫。</div>
+            </div>
+            <div class="cache-btn-row">
+              <button id="btn-batch-sync" type="button" class="btn btn-secondary">补扫下一批仓库</button>
+              <button id="btn-clear-cache" type="button" class="btn btn-danger-ghost">清空 KV 缓存</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-reset-filter" type="button" class="btn btn-ghost">恢复默认规则</button>
+        <div class="modal-footer-right">
+          <button id="btn-cancel-settings" type="button" class="btn btn-secondary">取消</button>
+          <button id="btn-save-settings" type="button" class="btn btn-primary">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# 本地运行 `npm run dev` 时，请复制本文件为 `.dev.vars` 并填入真实值（切勿提交到 Git）
+GITHUB_TOKEN=github_pat_xxxxxxxxxxxxxxxxxxxxxxxxx
+APP_PASSWORD=change-me-to-a-strong-password
+# 可选：用于签发 Cookie 的额外密钥
+# SESSION_SECRET=optional-random-secret

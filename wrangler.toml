@@ -1,0 +1,25 @@
+name = "gh-artifacts-hub"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# 每天北京时间 08:00 (UTC 00:00) 自动扫描当天活跃仓库（默认最多 20 个）
+# 如需调整时间，请按 UTC 时区修改 Cron 表达式，例如 UTC 01:00 = 北京时间 09:00 ("0 1 * * *")
+[triggers]
+crons = ["0 0 * * *"]
+
+# 部署前请执行 `npx wrangler kv namespace create ARTIFACT_KV`
+# 并将返回的 id 填入下方（本地 dev 会自动使用本地模拟 KV）
+[[kv_namespaces]]
+binding = "ARTIFACT_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# 密钥请通过 `npx wrangler secret put` 配置，切勿明文写入此文件：
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put APP_PASSWORD
+# 可选：自定义 Cookie 签名盐值
+#   npx wrangler secret put SESSION_SECRET
