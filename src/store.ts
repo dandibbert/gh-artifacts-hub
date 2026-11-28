@@ -95,6 +95,12 @@ export function normalizeSettings(raw: Partial<AppSettings> | null | undefined):
         typeof rawFilter.ignorePrereleases === 'boolean'
           ? rawFilter.ignorePrereleases
           : DEFAULT_SETTINGS.filter.ignorePrereleases,
+      minActionsSizeKB: clampInt(
+        rawFilter.minActionsSizeKB,
+        DEFAULT_SETTINGS.filter.minActionsSizeKB,
+        0,
+        1024 * 1024
+      ),
     },
   };
 }

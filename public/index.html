@@ -185,6 +185,22 @@
           </div>
 
           <div class="setting-group">
+            <label class="switch-row" for="cfg-min-actions-size-enabled">
+              <div>
+                <div class="switch-title">忽略小体积 Actions 产物</div>
+                <div class="switch-desc">隐藏小于指定体积的 Actions 产物，快速过滤 CI 日志、校验与测试报告（仅作用于 Actions，不影响 Release）</div>
+              </div>
+              <input id="cfg-min-actions-size-enabled" type="checkbox" class="switch-input" />
+            </label>
+
+            <div id="min-actions-size-wrap" class="sub-field hidden">
+              <label for="cfg-min-actions-size-kb" class="field-label">Actions 最小保留体积（KB，例如 1024 = 1 MB）</label>
+              <input id="cfg-min-actions-size-kb" type="number" class="text-input mono" min="1" max="1048576" step="64" />
+              <span class="field-help">默认 1024 KB（1 MB）；低于此大小的 Actions 产物将被隐藏</span>
+            </div>
+          </div>
+
+          <div class="setting-group">
             <div class="field-label">快捷忽略预设（点击加入或移除常用架构 / 平台规则）</div>
             <div id="preset-chips" class="chip-grid"></div>
           </div>

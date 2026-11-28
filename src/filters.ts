@@ -206,11 +206,37 @@ export function evaluateArtifact(
         }
       }
     } else {
-      // GitHub Actions artifact 下载时永远打包为 .zip，若用户把 .zip 也从 allowedExtensions 去掉了则过滤
-      if (allowedSet.size > 0 && !allowedSet.has('.zip') && ext && !allowedSet.has(ext)) {
-        return fail(`Actions 产物不在允许类型中`);
+      // GitHub Actions artifact 下载时永远打包为 .zip；
+      // 只要允许列表含 .zip 则放行；若用户移除了 .zip，则仅放行名称本身带允许后缀的 Actions 产物
+      if (allowedSet.size > 0 && !allowedSet.has('.zip')) {
+        const lowerName = item.name.toLowerCase();
+        let matchedAllowed = Boolean(ext && allowedSet.has(ext));
+        if (!matchedAllowed && ext) {
+          for (const okExt of allowedSet) {
+            if (lowerName.endsWith(okExt)) {
+              matchedAllowed = true;
+              break;
+            }
+          }
+        }
+        if (!matchedAllowed) {
+          return fail('Actions 产物不在允许类型中');
+        }
       }
     }
+  }
+
+  // 可选：忽略小于指定体积的 Actions 产物（过滤 CI 日志、校验与测试报告）
+  if (
+    item.kind === 'actions' &&
+    config.minActionsSizeKB > 0 &&
+    item.sizeBytes < config.minActionsSizeKB * 1024
+  ) {
+    const thresholdLabel =
+      config.minActionsSizeKB >= 1024 && config.minActionsSizeKB % 1024 === 0
+        ? `${config.minActionsSizeKB / 1024} MB`
+        : `${config.minActionsSizeKB} KB`;
+    return fail(`Actions 体积小于 ${thresholdLabel}`);
   }
 
   // 忽略关键词 / 正则

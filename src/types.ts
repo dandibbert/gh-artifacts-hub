@@ -79,6 +79,8 @@ export interface FilterConfig {
   ignoreDrafts: boolean;
   /** 是否忽略 Prerelease */
   ignorePrereleases: boolean;
+  /** 仅针对 Actions 产物的最小体积阈值（KB，0 表示不限制） */
+  minActionsSizeKB: number;
 }
 
 export interface SyncConfig {
@@ -193,6 +195,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     ignoreExpired: true,
     ignoreDrafts: true,
     ignorePrereleases: false,
+    minActionsSizeKB: 0,
   },
 };
 

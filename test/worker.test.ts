@@ -68,7 +68,7 @@ describe('worker HTTP API integration', () => {
     expect(setCookie).toContain('HttpOnly');
     const cookiePair = setCookie.split(';')[0];
 
-    // 4) Save custom ignore rules (ignore amd64, only executables/archives)
+    // 4) Save custom ignore rules (ignore amd64, only executables/archives, minActionsSizeKB)
     const putRes = await worker.fetch(
       new Request('https://hub.example.com/api/settings', {
         method: 'PUT',
@@ -76,6 +76,7 @@ describe('worker HTTP API integration', () => {
         body: JSON.stringify({
           filter: {
             onlyExecutablesAndArchives: true,
+            minActionsSizeKB: 1024,
             ignorePatterns: ['amd64', 'x86_64'],
           },
         }),
@@ -83,8 +84,14 @@ describe('worker HTTP API integration', () => {
       env
     );
     expect(putRes.status).toBe(200);
-    const putJson = (await putRes.json()) as { settings: { filter: { ignorePatterns: string[]; onlyExecutablesAndArchives: boolean }; sync: { includeForks: boolean; ignoreArchived: boolean; maxReposPerSync: number } } };
+    const putJson = (await putRes.json()) as {
+      settings: {
+        filter: { ignorePatterns: string[]; onlyExecutablesAndArchives: boolean; minActionsSizeKB: number };
+        sync: { includeForks: boolean; ignoreArchived: boolean; maxReposPerSync: number };
+      };
+    };
     expect(putJson.settings.filter.onlyExecutablesAndArchives).toBe(true);
+    expect(putJson.settings.filter.minActionsSizeKB).toBe(1024);
     expect(putJson.settings.filter.ignorePatterns).toEqual(['amd64', 'x86_64']);
     expect(putJson.settings.sync.includeForks).toBe(true);
     expect(putJson.settings.sync.ignoreArchived).toBe(true);

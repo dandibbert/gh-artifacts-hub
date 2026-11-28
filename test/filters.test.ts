@@ -85,6 +85,98 @@ describe('evaluateArtifact filter engine', () => {
     expect(evaluateArtifact(act, cfg).ignored).toBe(false);
   });
 
+  it('filters extensionless and disallowed Actions artifacts when .zip is removed from allowedExtensions', () => {
+    const allowedWithoutZip = DEFAULT_SETTINGS.filter.allowedExtensions.filter((e) => e !== '.zip');
+    const cfg = makeFilter({
+      onlyExecutablesAndArchives: true,
+      allowedExtensions: allowedWithoutZip,
+    });
+
+    const extensionlessAct = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'desktop-lifecycle', artifactId: 101 }),
+      cfg
+    );
+    expect(extensionlessAct.ignored).toBe(true);
+    expect(extensionlessAct.ignoreReason).toBe('Actions 产物不在允许类型中');
+
+    const disallowedExtAct = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'report.txt', artifactId: 102 }),
+      cfg
+    );
+    expect(disallowedExtAct.ignored).toBe(true);
+
+    const allowedDmgAct = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'app-macos-arm64.dmg', artifactId: 103 }),
+      cfg
+    );
+    expect(allowedDmgAct.ignored).toBe(false);
+
+    const allowedCompoundAct = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'app-linux-arm64.tar.gz', artifactId: 104 }),
+      cfg
+    );
+    expect(allowedCompoundAct.ignored).toBe(false);
+  });
+
+  it('supports optional minActionsSizeKB without affecting Release assets', () => {
+    const cfg = makeFilter({ minActionsSizeKB: 1024 });
+
+    const smallAction = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'desktop-lifecycle', sizeBytes: 445 * 1024, artifactId: 201 }),
+      cfg
+    );
+    expect(smallAction.ignored).toBe(true);
+    expect(smallAction.ignoreReason).toBe('Actions 体积小于 1 MB');
+
+    const largeAction = evaluateArtifact(
+      makeItem({ kind: 'actions', name: 'Paseo-combined-macos-arm64', sizeBytes: 183 * 1024 * 1024, artifactId: 202 }),
+      cfg
+    );
+    expect(largeAction.ignored).toBe(false);
+
+    const smallRelease = evaluateArtifact(
+      makeItem({ kind: 'release', name: 'tiny-tool.dmg', sizeBytes: 200 * 1024 }),
+      cfg
+    );
+    expect(smallRelease.ignored).toBe(false);
+
+    const disabledCfg = makeFilter({ minActionsSizeKB: 0 });
+    expect(
+      evaluateArtifact(
+        makeItem({ kind: 'actions', name: 'desktop-lifecycle', sizeBytes: 2 * 1024, artifactId: 203 }),
+        disabledCfg
+      ).ignored
+    ).toBe(false);
+  });
+
+  it('filters CI and verification artifacts with ci-reports preset patterns while keeping app builds', () => {
+    const cfg = makeFilter({
+      ignorePatterns: ['/^ci-/i', 'msrv', 'lifecycle', 'verification', 'validation'],
+    });
+
+    for (const badName of [
+      'ci-cargo-windows-msrv',
+      'ci-cargo-macos-msrv',
+      'desktop-lifecycle',
+      'Paseo-combined-install-verification-arm64',
+      'combined-provider-repair-validation',
+    ]) {
+      expect(
+        evaluateArtifact(makeItem({ kind: 'actions', name: badName, artifactId: 300 }), cfg).ignored
+      ).toBe(true);
+    }
+
+    for (const goodName of [
+      'Paseo-combined-macos-arm64',
+      'Paseo-combined-macos-zip-arm64',
+      'paseo-ios-unsigned-ipa',
+    ]) {
+      expect(
+        evaluateArtifact(makeItem({ kind: 'actions', name: goodName, artifactId: 301 }), cfg).ignored
+      ).toBe(false);
+    }
+  });
+
   it('supports keyword and regex ignorePatterns (e.g. ignoring amd64/x86_64)', () => {
     const cfg = makeFilter({ ignorePatterns: ['amd64', '/x86_64|x64/i'] });
     expect(evaluateArtifact(makeItem({ name: 'app-linux-amd64.tar.gz' }), cfg).ignored).toBe(true);

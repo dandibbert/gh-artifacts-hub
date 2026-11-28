@@ -6,6 +6,24 @@ const IGNORE_PRESETS = [
   { id: 'macos', label: '忽略 macOS', patterns: ['darwin', 'macos', 'osx', '.dmg', '.pkg'] },
   { id: 'linux', label: '忽略 Linux', patterns: ['linux', '.deb', '.rpm', '.appimage'] },
   { id: 'debug', label: '忽略调试/校验/源码', patterns: ['debug', 'symbols', 'dsym', 'checksum', 'source'] },
+  {
+    id: 'ci-reports',
+    label: '忽略 CI / 验证 / 测试报告',
+    patterns: [
+      '/^ci-/i',
+      'msrv',
+      'lifecycle',
+      'verification',
+      'validation',
+      'coverage',
+      'report',
+      'logs',
+      'playwright',
+      'vitest',
+      'junit',
+      'test-results',
+    ],
+  },
 ];
 
 const COMPOUND_EXTS = ['.tar.gz', '.tar.xz', '.tar.bz2', '.tar.zst', '.dsym.zip', '.app.tar.gz'];
@@ -225,9 +243,21 @@ function testFilterLocally(item, filter) {
       } else if (NON_BINARY_NAMES.has(lowerName.trim())) {
         return false;
       }
-    } else if (allowed.length > 0 && !allowed.includes('.zip') && ext && !allowed.includes(ext)) {
-      return false;
+    } else if (allowed.length > 0 && !allowed.includes('.zip')) {
+      const matchedAllowed =
+        Boolean(ext) && (allowed.includes(ext) || allowed.some((ok) => lowerName.endsWith(ok)));
+      if (!matchedAllowed) {
+        return false;
+      }
     }
+  }
+
+  if (
+    item.kind === 'actions' &&
+    (filter.minActionsSizeKB || 0) > 0 &&
+    item.sizeBytes < filter.minActionsSizeKB * 1024
+  ) {
+    return false;
   }
 
   for (const pat of filter.ignorePatterns) {
@@ -374,6 +404,13 @@ function renderActiveRulesBar() {
   const pills = [];
   if (filter.onlyExecutablesAndArchives) {
     pills.push('仅可执行/安装包/压缩包');
+  }
+  if (filter.minActionsSizeKB > 0) {
+    const sizeLabel =
+      filter.minActionsSizeKB >= 1024 && filter.minActionsSizeKB % 1024 === 0
+        ? `${filter.minActionsSizeKB / 1024} MB`
+        : `${filter.minActionsSizeKB} KB`;
+    pills.push(`Actions ≥ ${sizeLabel}`);
   }
   if (filter.ignorePatterns.length > 0) {
     pills.push(`忽略词: ${filter.ignorePatterns.slice(0, 5).join(', ')}${filter.ignorePatterns.length > 5 ? '…' : ''}`);
@@ -559,6 +596,12 @@ function readDraftSettingsFromModal() {
   return {
     filter: {
       onlyExecutablesAndArchives: $('cfg-only-exec').checked,
+      minActionsSizeKB: $('cfg-min-actions-size-enabled').checked
+        ? (() => {
+            const val = Math.round(Number($('cfg-min-actions-size-kb').value));
+            return Number.isFinite(val) && val > 0 ? val : 1024;
+          })()
+        : 0,
       allowedExtensions: parseListInput($('cfg-allowed-ext').value),
       ignoreExtensions: parseListInput($('cfg-ignore-ext').value),
       ignorePatterns: parseListInput($('cfg-ignore-patterns').value),
@@ -620,6 +663,7 @@ function updateLivePreview() {
   const preview = $('filter-live-preview');
   const draft = readDraftSettingsFromModal();
   $('allowed-ext-wrap').classList.toggle('hidden', !draft.filter.onlyExecutablesAndArchives);
+  $('min-actions-size-wrap').classList.toggle('hidden', !$('cfg-min-actions-size-enabled').checked);
 
   if (state.items.length === 0) {
     preview.innerHTML = '<span>同步数据后可在此实时预览过滤效果</span>';
@@ -649,6 +693,9 @@ function updateBatchInfoText() {
 function populateModal(settings) {
   const { filter, sync } = settings;
   $('cfg-only-exec').checked = Boolean(filter.onlyExecutablesAndArchives);
+  const minKB = Number(filter.minActionsSizeKB) || 0;
+  $('cfg-min-actions-size-enabled').checked = minKB > 0;
+  $('cfg-min-actions-size-kb').value = String(minKB > 0 ? minKB : 1024);
   $('cfg-allowed-ext').value = (filter.allowedExtensions || []).join(', ');
   $('cfg-ignore-ext').value = (filter.ignoreExtensions || []).join(', ');
   $('cfg-ignore-patterns').value = (filter.ignorePatterns || []).join(', ');
@@ -739,6 +786,8 @@ function bindEvents() {
   // 实时更新过滤预览
   [
     'cfg-only-exec',
+    'cfg-min-actions-size-enabled',
+    'cfg-min-actions-size-kb',
     'cfg-allowed-ext',
     'cfg-ignore-ext',
     'cfg-ignore-patterns',
@@ -752,7 +801,15 @@ function bindEvents() {
       if (id === 'cfg-ignore-patterns') renderPresetChips();
       updateLivePreview();
     });
-    $(id).addEventListener('change', updateLivePreview);
+    $(id).addEventListener('change', () => {
+      if (id === 'cfg-min-actions-size-enabled' && $('cfg-min-actions-size-enabled').checked) {
+        const val = Math.round(Number($('cfg-min-actions-size-kb').value));
+        if (!Number.isFinite(val) || val <= 0) {
+          $('cfg-min-actions-size-kb').value = '1024';
+        }
+      }
+      updateLivePreview();
+    });
   });
 
   $('btn-save-settings').addEventListener('click', async () => {
@@ -777,6 +834,8 @@ function bindEvents() {
 
   $('btn-reset-filter').addEventListener('click', () => {
     $('cfg-only-exec').checked = false;
+    $('cfg-min-actions-size-enabled').checked = false;
+    $('cfg-min-actions-size-kb').value = '1024';
     $('cfg-ignore-patterns').value = '';
     $('cfg-include-patterns').value = '';
     $('cfg-ignore-repos').value = '';

@@ -53,6 +53,10 @@ describe('store normalization and incremental cache merge', () => {
     expect(settings.sync.cronOnlyActiveRecently).toBe(true);
     expect(settings.sync.cronActiveWindowHours).toBe(24);
     expect(settings.filter.ignoreExpired).toBe(true);
+    expect(settings.filter.minActionsSizeKB).toBe(0);
+
+    expect(normalizeSettings({ filter: { ...settings.filter, minActionsSizeKB: -10 } }).filter.minActionsSizeKB).toBe(0);
+    expect(normalizeSettings({ filter: { ...settings.filter, minActionsSizeKB: 1024 } }).filter.minActionsSizeKB).toBe(1024);
   });
 
   it('merges freshly synced repos while retaining untouched repos and pruning removed ones', () => {
