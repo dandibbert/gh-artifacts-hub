@@ -311,13 +311,25 @@
               <span class="field-help">默认 24 小时（即当天活跃）</span>
             </div>
             <div>
-              <label for="cfg-releases-per-repo" class="field-label">每仓拉取最新 Release 数</label>
+              <label for="cfg-releases-per-repo" class="field-label">每仓保留最近更新 Release 数</label>
               <input id="cfg-releases-per-repo" type="number" class="text-input mono" min="1" max="20" />
+              <span class="field-help">按最近更新时间排序（含滚动更新）</span>
             </div>
             <div>
               <label for="cfg-artifacts-per-repo" class="field-label">每仓拉取 Actions 产物数</label>
               <input id="cfg-artifacts-per-repo" type="number" class="text-input mono" min="1" max="100" />
             </div>
+          </div>
+
+          <div class="setting-group">
+            <label for="cfg-pinned-releases" class="field-label">固定追踪的 Release / 仓库（每行或逗号分隔）</label>
+            <textarea
+              id="cfg-pinned-releases"
+              class="textarea-input mono"
+              rows="3"
+              placeholder="例如：&#10;dandibbert/paseo#personal-ios&#10;https://github.com/dandibbert/paseo/releases/tag/personal-ios&#10;owner/repo"
+            ></textarea>
+            <span class="field-help">适合固定 Tag 原地更新资产的滚动发布（如 nightly / personal-ios），或无新 push 但会更新资产的仓库；每次同步均直接拉取，不受仓库数与活跃窗口限制。</span>
           </div>
 
           <div class="setting-group cache-tools">

@@ -94,10 +94,12 @@ export interface SyncConfig {
   cronOnlyActiveRecently: boolean;
   /** 定时任务活跃时间窗口（小时，默认 24 小时即“当天最新活跃”） */
   cronActiveWindowHours: number;
-  /** 每个仓库最多保留多少个最新 Release */
+  /** 每个仓库最多保留多少个最近更新的 Release */
   releasesPerRepo: number;
   /** 每个仓库最多拉取多少个最新 Actions Artifacts */
   artifactsPerRepo: number;
+  /** 固定追踪的 Release 或仓库（支持 owner/repo#tag、Release URL 或 owner/repo） */
+  pinnedReleases: string[];
 }
 
 export interface AppSettings {
@@ -184,6 +186,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     cronActiveWindowHours: 24,
     releasesPerRepo: 5,
     artifactsPerRepo: 25,
+    pinnedReleases: [],
   },
   filter: {
     onlyExecutablesAndArchives: false,
