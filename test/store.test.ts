@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSyncIntoCache, normalizeSettings } from '../src/store';
+import { mergeSyncIntoCache, normalizeSettings, parsePinnedTarget } from '../src/store';
 import { EMPTY_CACHE, type ArtifactItem, type RepoSummary } from '../src/types';
 
 function makeRepo(fullName: string): RepoSummary {
@@ -52,11 +52,43 @@ describe('store normalization and incremental cache merge', () => {
     expect(settings.sync.maxReposPerSync).toBe(20);
     expect(settings.sync.cronOnlyActiveRecently).toBe(true);
     expect(settings.sync.cronActiveWindowHours).toBe(24);
+    expect(settings.sync.pinnedReleases).toEqual([]);
     expect(settings.filter.ignoreExpired).toBe(true);
     expect(settings.filter.minActionsSizeKB).toBe(0);
 
     expect(normalizeSettings({ filter: { ...settings.filter, minActionsSizeKB: -10 } }).filter.minActionsSizeKB).toBe(0);
     expect(normalizeSettings({ filter: { ...settings.filter, minActionsSizeKB: 1024 } }).filter.minActionsSizeKB).toBe(1024);
+  });
+
+  it('parses and normalizes pinned release URLs, shorthand tags, and repos', () => {
+    expect(parsePinnedTarget('https://github.com/dandibbert/paseo/releases/tag/personal-ios')?.canonical).toBe(
+      'dandibbert/paseo#personal-ios'
+    );
+    expect(parsePinnedTarget('dandibbert/paseo@Nightly-Build')?.canonical).toBe(
+      'dandibbert/paseo#Nightly-Build'
+    );
+    expect(parsePinnedTarget('https://github.com/dandibbert/paseo')?.canonical).toBe(
+      'dandibbert/paseo'
+    );
+    expect(parsePinnedTarget('not-a-valid-target')).toBeNull();
+
+    const normalized = normalizeSettings({
+      sync: {
+        ...normalizeSettings(null).sync,
+        pinnedReleases: [
+          'https://github.com/dandibbert/paseo/releases/tag/personal-ios',
+          'dandibbert/paseo#personal-ios',
+          'dandibbert/paseo#Personal-iOS',
+          'dandibbert/other',
+          'bad input',
+        ],
+      },
+    });
+    expect(normalized.sync.pinnedReleases).toEqual([
+      'dandibbert/paseo#personal-ios',
+      'dandibbert/paseo#Personal-iOS',
+      'dandibbert/other',
+    ]);
   });
 
   it('merges freshly synced repos while retaining untouched repos and pruning removed ones', () => {
@@ -87,5 +119,56 @@ describe('store normalization and incremental cache merge', () => {
     expect(Object.keys(next.repos).sort()).toEqual(['u/keep', 'u/update']);
     expect(next.items.map((i) => i.uid)).toEqual(['upd-new', 'keep-1']);
     expect(next.meta.lastSyncMode).toBe('cron');
+  });
+
+  it('refreshes pinned release assets partially without dropping other items of that repo', () => {
+    const actionsItem: ArtifactItem = {
+      ...makeItem('dandibbert/paseo', 'actions:dandibbert/paseo:99', '2026-12-01T00:00:00Z'),
+      kind: 'actions',
+      name: 'ci-build.zip',
+      releaseDatabaseId: undefined,
+      artifactId: 99,
+    };
+    const oldPinnedAsset: ArtifactItem = {
+      ...makeItem('dandibbert/paseo', 'release:dandibbert/paseo:441:OldName.ipa', '2026-11-11T08:00:00Z'),
+      name: 'OldName.ipa',
+      ref: 'personal-ios',
+      releaseDatabaseId: 441,
+    };
+    const initial = mergeSyncIntoCache(structuredClone(EMPTY_CACHE), {
+      syncedRepos: [makeRepo('dandibbert/paseo')],
+      freshItems: [actionsItem, oldPinnedAsset],
+      removedRepoNames: new Set(),
+      mode: 'manual',
+      totalKnownRepos: 1,
+      githubLogin: 'dandibbert',
+      nowIso: '2026-12-01T00:00:00Z',
+    });
+
+    const newPinnedAsset: ArtifactItem = {
+      ...makeItem('dandibbert/paseo', 'release:dandibbert/paseo:441:Paseo-unsigned.ipa', '2026-12-07T02:17:38Z'),
+      name: 'Paseo-unsigned.ipa',
+      ref: 'personal-ios',
+      releaseDatabaseId: 441,
+    };
+
+    const next = mergeSyncIntoCache(initial, {
+      syncedRepos: [],
+      freshItems: [],
+      removedRepoNames: new Set(),
+      mode: 'cron',
+      totalKnownRepos: 1,
+      githubLogin: 'dandibbert',
+      nowIso: '2026-12-07T03:00:00Z',
+      partialRepos: [makeRepo('dandibbert/paseo')],
+      partialItems: [newPinnedAsset],
+      refreshedReleaseKeys: new Set(['dandibbert/paseo:441']),
+    });
+
+    expect(next.items.map((i) => i.uid)).toEqual([
+      'release:dandibbert/paseo:441:Paseo-unsigned.ipa',
+      'actions:dandibbert/paseo:99',
+    ]);
+    expect(next.repos['dandibbert/paseo'].itemCount).toBe(2);
   });
 });

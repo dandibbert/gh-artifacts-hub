@@ -38,6 +38,95 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+const OWNER_REPO_SLUG_RE = /^[A-Za-z0-9_.-]+$/;
+const PINNED_TAG_URL_RE =
+  /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/releases\/tag\/([^?#\s]+?)\/?(?:[?#].*)?$/i;
+const PINNED_REPO_URL_RE =
+  /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/(?:releases|actions)?)?\/?(?:[?#].*)?$/i;
+const PINNED_SHORTHAND_TAG_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)[#@](.+)$/;
+const PINNED_SHORTHAND_REPO_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/;
+
+export interface ParsedPinnedTarget {
+  owner: string;
+  repo: string;
+  tag: string | null;
+  canonical: string;
+  dedupeKey: string;
+}
+
+function safeDecodeTag(rawTag: string): string {
+  try {
+    return decodeURIComponent(rawTag);
+  } catch {
+    return rawTag;
+  }
+}
+
+export function parsePinnedTarget(raw: string): ParsedPinnedTarget | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  let owner = '';
+  let repo = '';
+  let tag: string | null = null;
+
+  const tagUrlMatch = trimmed.match(PINNED_TAG_URL_RE);
+  if (tagUrlMatch) {
+    owner = tagUrlMatch[1];
+    repo = tagUrlMatch[2];
+    tag = safeDecodeTag(tagUrlMatch[3]).trim();
+  } else {
+    const repoUrlMatch = trimmed.match(PINNED_REPO_URL_RE);
+    if (repoUrlMatch) {
+      owner = repoUrlMatch[1];
+      repo = repoUrlMatch[2];
+    } else {
+      const shortTagMatch = trimmed.match(PINNED_SHORTHAND_TAG_RE);
+      if (shortTagMatch) {
+        owner = shortTagMatch[1];
+        repo = shortTagMatch[2];
+        tag = shortTagMatch[3].trim();
+      } else {
+        const shortRepoMatch = trimmed.match(PINNED_SHORTHAND_REPO_RE);
+        if (shortRepoMatch) {
+          owner = shortRepoMatch[1];
+          repo = shortRepoMatch[2];
+        }
+      }
+    }
+  }
+
+  if (!OWNER_REPO_SLUG_RE.test(owner) || !OWNER_REPO_SLUG_RE.test(repo)) {
+    return null;
+  }
+
+  if (tag !== null && tag.length === 0) {
+    return null;
+  }
+
+  const canonical = tag ? `${owner}/${repo}#${tag}` : `${owner}/${repo}`;
+  const dedupeKey = tag
+    ? `${owner.toLowerCase()}/${repo.toLowerCase()}#${tag}`
+    : `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+
+  return { owner, repo, tag, canonical, dedupeKey };
+}
+
+export function sanitizePinnedReleases(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    const parsed = parsePinnedTarget(raw);
+    if (!parsed) continue;
+    if (seen.has(parsed.dedupeKey)) continue;
+    seen.add(parsed.dedupeKey);
+    out.push(parsed.canonical);
+  }
+  return out;
+}
+
 export function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
   const rawSync = (raw?.sync ?? {}) as Partial<SyncConfig>;
   const rawFilter = (raw?.filter ?? {}) as Partial<FilterConfig>;
@@ -52,7 +141,7 @@ export function normalizeSettings(raw: Partial<AppSettings> | null | undefined):
         typeof rawSync.ignoreArchived === 'boolean'
           ? rawSync.ignoreArchived
           : DEFAULT_SETTINGS.sync.ignoreArchived,
-      // CF Workers 免费版单次请求上限 50 次子请求，上限设为 30（1 repos + 1 GraphQL + 30 artifacts + KV <= 36）
+      // CF Workers 免费版单次请求上限 50 次子请求，上限设为 30（1 repos + 2 GraphQL + 30 artifacts + KV <= 37）
       maxReposPerSync: clampInt(rawSync.maxReposPerSync, DEFAULT_SETTINGS.sync.maxReposPerSync, 1, 30),
       cronOnlyActiveRecently:
         typeof rawSync.cronOnlyActiveRecently === 'boolean'
@@ -66,6 +155,7 @@ export function normalizeSettings(raw: Partial<AppSettings> | null | undefined):
       ),
       releasesPerRepo: clampInt(rawSync.releasesPerRepo, DEFAULT_SETTINGS.sync.releasesPerRepo, 1, 20),
       artifactsPerRepo: clampInt(rawSync.artifactsPerRepo, DEFAULT_SETTINGS.sync.artifactsPerRepo, 1, 100),
+      pinnedReleases: sanitizePinnedReleases(rawSync.pinnedReleases),
     },
     filter: {
       onlyExecutablesAndArchives:
@@ -157,6 +247,9 @@ export function mergeSyncIntoCache(
     totalKnownRepos: number;
     githubLogin: string | null;
     nowIso: string;
+    partialRepos?: RepoSummary[];
+    partialItems?: ArtifactItem[];
+    refreshedReleaseKeys?: Set<string>;
   }
 ): ArtifactCache {
   const syncedNames = new Set(params.syncedRepos.map((r) => r.fullName));
@@ -165,14 +258,46 @@ export function mergeSyncIntoCache(
   for (const removed of params.removedRepoNames) {
     delete nextRepos[removed];
   }
+  const partialRepoNames = new Set<string>();
+  for (const repo of params.partialRepos ?? []) {
+    if (syncedNames.has(repo.fullName) || params.removedRepoNames.has(repo.fullName)) {
+      continue;
+    }
+    partialRepoNames.add(repo.fullName);
+    const prev = nextRepos[repo.fullName];
+    nextRepos[repo.fullName] = prev
+      ? {
+          ...prev,
+          private: repo.private,
+          fork: repo.fork,
+          archived: repo.archived,
+          pushedAt: repo.pushedAt || prev.pushedAt,
+          updatedAt: repo.updatedAt || prev.updatedAt,
+          htmlUrl: repo.htmlUrl || prev.htmlUrl,
+          lastSyncedAt: repo.lastSyncedAt,
+        }
+      : repo;
+  }
   for (const repo of params.syncedRepos) {
     nextRepos[repo.fullName] = repo;
   }
 
-  // 保留未被本次覆盖且未被移除的旧仓库产物
-  const retained = existing.items.filter(
-    (item) => !syncedNames.has(item.fullName) && !params.removedRepoNames.has(item.fullName)
-  );
+  // 保留未被本次全量覆盖、未被定点刷新且未被移除的旧产物
+  const refreshedReleaseKeys = params.refreshedReleaseKeys;
+  const retained = existing.items.filter((item) => {
+    if (syncedNames.has(item.fullName) || params.removedRepoNames.has(item.fullName)) {
+      return false;
+    }
+    if (
+      refreshedReleaseKeys &&
+      item.kind === 'release' &&
+      item.releaseDatabaseId != null &&
+      refreshedReleaseKeys.has(`${item.fullName}:${item.releaseDatabaseId}`)
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   // 去重并按创建时间倒序截断
   const byUid = new Map<string, ArtifactItem>();
@@ -182,10 +307,35 @@ export function mergeSyncIntoCache(
   for (const item of params.freshItems) {
     byUid.set(item.uid, item);
   }
+  for (const item of params.partialItems ?? []) {
+    byUid.set(item.uid, item);
+  }
 
   const mergedItems = Array.from(byUid.values())
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, MAX_CACHED_ITEMS);
+
+  if (partialRepoNames.size > 0) {
+    const partialCounts = new Map<string, number>();
+    for (const item of mergedItems) {
+      if (partialRepoNames.has(item.fullName)) {
+        partialCounts.set(item.fullName, (partialCounts.get(item.fullName) ?? 0) + 1);
+      }
+    }
+    for (const fullName of partialRepoNames) {
+      if (nextRepos[fullName]) {
+        nextRepos[fullName] = {
+          ...nextRepos[fullName],
+          itemCount: partialCounts.get(fullName) ?? 0,
+        };
+      }
+    }
+  }
+
+  const allSyncedRepoNames = [
+    ...params.syncedRepos.map((r) => r.fullName),
+    ...Array.from(partialRepoNames),
+  ];
 
   return {
     version: 1,
@@ -195,8 +345,8 @@ export function mergeSyncIntoCache(
     meta: {
       lastSyncAt: params.nowIso,
       lastSyncMode: params.mode,
-      lastSyncedRepoCount: params.syncedRepos.length,
-      lastSyncedRepos: params.syncedRepos.map((r) => r.fullName),
+      lastSyncedRepoCount: allSyncedRepoNames.length,
+      lastSyncedRepos: allSyncedRepoNames,
       totalKnownRepos: Math.max(params.totalKnownRepos, Object.keys(nextRepos).length),
       lastError: null,
       githubLogin: params.githubLogin ?? existing.meta.githubLogin,

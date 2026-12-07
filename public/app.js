@@ -619,6 +619,7 @@ function readDraftSettingsFromModal() {
       cronActiveWindowHours: Number($('cfg-cron-hours').value) || 24,
       releasesPerRepo: Number($('cfg-releases-per-repo').value) || 5,
       artifactsPerRepo: Number($('cfg-artifacts-per-repo').value) || 25,
+      pinnedReleases: parseListInput($('cfg-pinned-releases').value),
     },
   };
 }
@@ -712,6 +713,7 @@ function populateModal(settings) {
   $('cfg-cron-hours').value = String(sync.cronActiveWindowHours ?? 24);
   $('cfg-releases-per-repo').value = String(sync.releasesPerRepo ?? 5);
   $('cfg-artifacts-per-repo').value = String(sync.artifactsPerRepo ?? 25);
+  $('cfg-pinned-releases').value = (sync.pinnedReleases || []).join('\n');
 
   renderPresetChips();
   updateLivePreview();
