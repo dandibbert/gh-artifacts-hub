@@ -21,7 +21,7 @@ function errorHtmlResponse(title: string, message: string, status: number): Resp
   const escapedTitle = title.replace(/[<>&"]/g, '');
   const escapedMsg = message.replace(/[<>&"]/g, '');
   return new Response(
-    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapedTitle}</title>
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><title>${escapedTitle}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8f8f6;color:#18181b;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px}
 .box{background:#fff;border:1px solid #e6e6e2;border-radius:12px;padding:28px 32px;max-width:440px;box-shadow:0 2px 12px rgba(0,0,0,.04)}
 h1{font-size:18px;margin:0 0 8px}p{font-size:14px;color:#52525b;margin:0 0 18px;line-height:1.6}
