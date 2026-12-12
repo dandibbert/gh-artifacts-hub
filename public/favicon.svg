@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27272a"/>
+      <stop offset="100%" stop-color="#141417"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <!-- Top face subtle highlight -->
+  <polygon points="32,14.5 47.2,23.25 32,32 16.8,23.25" fill="#ffffff" fill-opacity="0.12"/>
+  <!-- Isometric artifact box matching .brand-mark -->
+  <g stroke="#fafafa" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M47.2 40.75V23.25a3.4 3.4 0 0 0-1.7-2.94L33.7 13.5a3.4 3.4 0 0 0-3.4 0L18.5 20.31a3.4 3.4 0 0 0-1.7 2.94v17.5a3.4 3.4 0 0 0 1.7 2.94l11.8 6.81a3.4 3.4 0 0 0 3.4 0l11.8-6.81a3.4 3.4 0 0 0 1.7-2.94Z"/>
+    <polyline points="17.25 23.25 32 31.8 46.75 23.25"/>
+    <line x1="32" y1="50.7" x2="32" y2="31.8"/>
+  </g>
+</svg>

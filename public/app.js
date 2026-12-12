@@ -344,7 +344,7 @@ function renderHeaderMeta() {
   const el = $('sync-status-text');
   const meta = state.meta;
   if (!meta || !meta.lastSyncAt) {
-    el.textContent = '尚未同步 · 点击右侧「立即同步」拉取最近活跃仓库';
+    el.textContent = '尚未同步 · 点击「立即同步」拉取最近活跃仓库';
   } else {
     const modeLabel =
       meta.lastSyncMode === 'cron'
